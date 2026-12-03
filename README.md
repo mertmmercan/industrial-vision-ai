@@ -375,7 +375,8 @@ Güvenlik bu projenin temel gereksinimidir. Tehdit modeli ve operatör kontrol l
   - Hata mesajları iç ayrıntı sızdırmaz.
 - **Panel:** Panel yalnızca API ile konuşur. Model çıktısı HTML olarak işlenmez, XSRF koruması açıktır ve
   art arda hatalı parola denemeleri kilitlenir.
-- **Tedarik zinciri:** CI'da `pytest`, `ruff`, `bandit` ve `pip-audit` çalışır; Dependabot açıktır.
+- **Tedarik zinciri:** CI'da `pytest`, `ruff`, `bandit` ve `pip-audit` çalışır. Ayrı bir `ml-audit` iş akışı
+  torch, transformers ve anomalib dahil tüm yığını haftalık olarak bilinen açıklara karşı tarar. Dependabot açıktır.
   Docker imajı root olmayan kullanıcıyla çalışır.
 
 ```bash

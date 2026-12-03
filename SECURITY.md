@@ -35,6 +35,7 @@ Kod tarafındaki her kontrol `tests/` altında bir testle doğrulanır.
 | Kaynak kod | Trojan Source (görünmez/bidi karakterler) | Depo genelinde test | `tests/test_source_hygiene.py` |
 | Konteyner | Ayrıcalık yükseltme | root olmayan kullanıcı, salt-okunur kök dosya sistemi, `cap_drop: ALL`, `no-new-privileges`, modeller salt-okunur bağlanır, DB yalnızca iç ağda, portlar yalnızca `127.0.0.1` | `Dockerfile`, `docker-compose.yml` |
 | Bağımlılıklar | Bilinen CVE'ler | Minimum sürümler bilinen düzeltmelerin üstünde; CI'da `pip-audit` + `bandit`; Dependabot | `requirements-*.txt`, `.github/` |
+| | ML yığınındaki CVE'ler (torch, transformers, anomalib, openvino) | Ayrı `ml-audit` iş akışı tüm yığını kurar, kesin sürümleri dondurur ve tarar: haftalık, gereksinim dosyası değişince ve elle. PyTorch dizinindeki `+cpu`/`+cu126` etiketleri silinir (aksi halde pip-audit torch'u sessizce atlar); `--strict` ile taranamayan paket de hata sayılır | `.github/workflows/ml-audit.yml` |
 
 ## Operatör kontrol listesi (production öncesi)
 
@@ -57,8 +58,6 @@ Kod tarafındaki her kontrol `tests/` altında bir testle doğrulanır.
 - Başarısız giriş sınırı IP bazlıdır: aynı IP'yi paylaşan makineler (NAT, proxy) birbirini 60 saniye
   kilitleyebilir. Her istasyona ayrı IP verin ve proxy arkasında `--proxy-headers` kullanın.
   Panel giriş kilidi de süreç geneldir: art arda yanlış parola denemeleri tüm kullanıcıları birkaç dakika dışarıda bırakır.
-- CI'daki `pip-audit` yalnızca uygulama bağımlılıklarını (`requirements-app.txt`) tarar; ML yığınını
-  (torch, transformers, anomalib) kurulu ortamda `pip-audit` ile ayrıca tarayın.
 - Model dosyaları açılışta doğrulanır; çalışma sırasında model dizinine yazma yetkisi olan biri doğrulama
   ile yükleme arasındaki kısa aralıkta dosyayı değiştirebilir. Bu yüzden model dizinini salt-okunur bağlayın
   (Docker'da varsayılan).
