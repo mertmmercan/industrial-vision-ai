@@ -17,6 +17,7 @@ bulur ve bölgeyi işaretler. VLM'e tüm görüntü ile birlikte bu bölgenin ya
 - [Nasıl çalışır?](#nasıl-çalışır)
 - [Ekran görüntüleri](#ekran-görüntüleri)
 - [Ölçülen sonuçlar](#ölçülen-sonuçlar)
+- [Donanım ve model seçimi](#donanım-ve-model-seçimi)
 - [Hızlı başlangıç](#hızlı-başlangıç)
 - [Makine API anahtarları](#makine-api-anahtarları)
 - [API](#api)
@@ -164,7 +165,40 @@ dizüstü bilgisayardı: RTX 3050 Ti (4 GB) ve PatchCore için CPU (OpenVINO).
 
 Kısacası VLM'in açıklaması yardımcı niteliktedir. Kusur türü kritikse türü ayrı bir sınıflandırıcıyla
 belirlemek, daha büyük bir model (4B/8B) kullanmak veya LoRA ile ince ayar yapmak önerilir
-([Yol haritası](#yol-haritası)).
+([Donanım ve model seçimi](#donanım-ve-model-seçimi), [Yol haritası](#yol-haritası)).
+
+---
+
+## Donanım ve model seçimi
+
+Varsayılan ayarlar en düşük donanıma göre seçilmiştir. GPU'nuz güçlüyse daha büyük bir VLM, kusur türünü
+daha isabetli tanır ve daha iyi açıklamalar yazar.
+
+| Seviye | GPU (VRAM) | VLM ayarı (`configs/config.yaml`) | Durum |
+|---|---|---|---|
+| Minimum | 4 GB (ör. RTX 3050 Ti dizüstü) | `Qwen/Qwen3-VL-2B-Instruct`, `load_in_4bit: true` | **Ölçüldü:** şüpheli üründe ~6.5 sn |
+| Önerilen | 8–12 GB (ör. RTX 4060 Ti / 4070) | `Qwen/Qwen3-VL-4B-Instruct`; 8 GB'de `load_in_4bit: true`, 12 GB ve üzerinde `false` | Test edilmedi (tahmin) |
+| Yüksek | 24 GB (ör. RTX 4090 / L4) | `Qwen/Qwen3-VL-8B-Instruct`, `load_in_4bit: false` | Test edilmedi (tahmin) |
+
+Yalnızca ilk satır bu projede ölçülmüştür. Diğer satırlardaki VRAM değerleri model boyutuna göre yapılmış
+tahminlerdir; kendi donanımınızda doğrulayın.
+
+**Model değiştirirken:**
+
+- `vlm.model_id` alanını değiştirin ve `vlm.revision` alanına **o modelin** commit hash'ini yazın
+  (komut için [4. VLM](#4-vlm) adımına bakın). Production modu sabitlenmemiş bir revizyonla açılmaz.
+- Yeni modelin açıklamalarını kendi etiketli örneklerinizle kontrol edin. Karar zaten VLM'e bağlı
+  olmadığı için model değişikliği `PASS / REVIEW_REQUIRED / REJECT` sonuçlarını etkilemez.
+
+**Donanım hakkında notlar:**
+
+- **PatchCore için GPU gerekmez.** OpenVINO ile CPU'da görüntü başına ~0.2 sn sürer ve küçük GPU'yu VLM'e
+  bırakır. Süredeki asıl pay VLM'indir ve VLM yalnızca şüpheli ürünlerde çalışır.
+- **Görüntü kalitesi modelden daha önemlidir.** Sabit ve yansımasız ışık, sabit kamera açısı ve netlik,
+  çoğu zaman daha büyük bir modelden fazla fark yaratır. Sistem bulanık veya yanlış pozlanmış görüntüyü
+  zaten `PASS` saymaz.
+- **Kusur türü kritikse** daha büyük bir VLM'den önce ayrı bir sınıflandırıcı veya LoRA ince ayarı
+  düşünülmelidir (Faz 3).
 
 ---
 
