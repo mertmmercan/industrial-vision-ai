@@ -1,0 +1,75 @@
+# Local / single-host deployment. Secrets come from .env (git-ignored); see .env.example.
+# First start: create machine keys inside the API container, e.g.
+#   docker compose up -d db api
+#   docker compose exec api python -m src.security.keys create --name panel --scope inspect --scope read
+#   (put the printed key in .env as IVA_DASHBOARD_API_KEY, then: docker compose up -d dashboard)
+# Ports are bound to 127.0.0.1 only. Put a TLS-terminating reverse proxy in front for remote access.
+
+x-hardening: &hardening
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  tmpfs: ["/tmp:size=256m"]
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:16-alpine          # pin by digest in production
+    environment:
+      POSTGRES_DB: iva
+      POSTGRES_USER: iva
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [backend]                # no published port: reachable only by the API
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iva -d iva"]
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  api:
+    build: .
+    <<: *hardening
+    environment:
+      IVA_DATABASE_URL: postgresql+psycopg://iva:${POSTGRES_PASSWORD}@db:5432/iva
+      IVA_ENVIRONMENT: production
+      HOME: /tmp                       # root filesystem is read-only
+      MPLCONFIGDIR: /tmp/matplotlib
+      XDG_CACHE_HOME: /tmp/cache
+    volumes:
+      - ./models:/app/models:ro        # models are read-only inside the container
+      - inspections:/app/data
+      - hfcache:/home/app/.cache/huggingface
+    ports: ["127.0.0.1:8000:8000"]
+    networks: [backend, frontend]
+    depends_on:
+      db: { condition: service_healthy }
+    # GPU (NVIDIA Container Toolkit + CUDA image required):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+
+  dashboard:
+    build: .
+    <<: *hardening
+    command: ["streamlit", "run", "dashboard/app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+    environment:
+      IVA_API_URL: http://api:8000
+      IVA_DASHBOARD_API_KEY: ${IVA_DASHBOARD_API_KEY:?set IVA_DASHBOARD_API_KEY in .env}
+      IVA_DASHBOARD_PASSWORD: ${IVA_DASHBOARD_PASSWORD:?set IVA_DASHBOARD_PASSWORD in .env}
+      HOME: /tmp
+    ports: ["127.0.0.1:8501:8501"]
+    networks: [frontend]
+    depends_on: [api]
+
+networks:
+  backend:
+    internal: true
+  frontend: {}
+
+volumes:
+  pgdata: {}
+  inspections: {}
+  hfcache: {}

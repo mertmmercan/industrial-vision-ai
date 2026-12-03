@@ -1,0 +1,43 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Data, models and outputs (large and/or licensed: MVTec AD is CC BY-NC-SA 4.0)
+datasets/**
+!datasets/**/
+!datasets/**/.gitkeep
+models/**
+!models/**/
+!models/**/.gitkeep
+data/
+results/
+openvino_cache/
+lightning_logs/
+*.db
+*.sqlite
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+*.safetensors
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

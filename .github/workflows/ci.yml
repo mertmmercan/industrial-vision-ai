@@ -1,0 +1,31 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: ruff check src api tests dashboard
+      - name: Static security analysis
+        run: bandit -r src api dashboard -c pyproject.toml
+      - name: Dependency vulnerability audit
+        run: pip-audit -r requirements-app.txt
+      - name: Tests
+        run: pytest
