@@ -2,6 +2,9 @@
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 torch>=2.10                  # torch.load weights_only default + CVE-2025-32434 fixed
 torchvision>=0.25
+# torch needs setuptools at runtime on Python 3.12+; the PyTorch index ships an old copy (78.1.0) that
+# installing torch from it pulls in. PYSEC-2025-49, PYSEC-2026-3447, GHSA-xmj3-9gf7-h52w fixed in 84.1.
+setuptools>=84.1
 anomalib[openvino]>=2.8,<3   # PatchCore + OpenVINO export / inference
 torchmetrics>=1.8.2
 transformers>=4.57           # Qwen3-VL support
