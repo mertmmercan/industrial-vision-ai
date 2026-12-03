@@ -296,6 +296,12 @@ API `127.0.0.1:8000`, panel `127.0.0.1:8501` adresinde çalışır. Production m
 sabitlenmiş `vlm.revision` zorunludur. Anahtar oluşturma adımları `docker-compose.yml` dosyasının başında
 anlatılır.
 
+> **CPU imajı notu:** Varsayılan `Dockerfile` yalnızca CPU içerir, ancak `vlm.load_in_4bit: true` CUDA ister.
+> Bu ayarla API başlamaz (bilinçli olarak: güvenli tarafta kalır). CPU'da çalıştırmak için `configs/config.yaml`
+> içinde `vlm.load_in_4bit: false` yapın (yavaştır; şüpheli ürün başına dakikalar sürebilir) veya
+> `vlm.enabled: false` ile yalnızca anomali tespitini kullanın. GPU için `Dockerfile` başındaki CUDA notuna ve
+> `docker-compose.yml` içindeki GPU bölümüne bakın.
+
 ---
 
 ## Makine API anahtarları
@@ -373,7 +379,7 @@ Güvenlik bu projenin temel gereksinimidir. Tehdit modeli ve operatör kontrol l
   Docker imajı root olmayan kullanıcıyla çalışır.
 
 ```bash
-pytest                                   # 83 test; modeller olmadan çalışır (sahte dedektör ve VLM)
+pytest                                   # 91 test; modeller olmadan çalışır (sahte dedektör ve VLM)
 ruff check src api tests dashboard
 bandit -r src api dashboard -c pyproject.toml
 pip-audit -r requirements-app.txt
@@ -433,7 +439,7 @@ pip-audit -r requirements-app.txt
 │   ├── security/                           keys (CLI) · rate_limit · middleware · integrity
 │   ├── storage/                            database.py · api_keys.py · image_store.py
 │   └── utils/                              config.py · logging_setup.py
-├── tests/                              83 test (modeller olmadan çalışır)
+├── tests/                              91 test (modeller olmadan çalışır)
 ├── docs/images/                        README görselleri
 ├── scripts/run_local.ps1               Windows için yerel başlatma
 ├── datasets/  models/  data/           Git'e girmez (lisans, boyut, çalışma verisi)

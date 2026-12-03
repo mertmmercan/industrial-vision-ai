@@ -6,6 +6,7 @@ Run (factory mode, so nothing heavy happens at import time):
 Security controls in this module:
     * per-machine API keys from the database (hashed, scoped, expiring, revocable), failed-auth
       throttling per IP; 401 for bad keys, 403 for missing scope
+    * pre-auth gate: blocked clients and missing/malformed keys are rejected before any body is read
     * per-key rate limits (separate, stricter limit for inference)
     * request body limit enforced before multipart parsing; image re-validated by content
     * bounded inference concurrency with queue timeout (503 instead of unbounded queueing)
@@ -37,9 +38,9 @@ from src.reporting.schemas import (
     InspectionSummary,
     ProductStats,
 )
-from src.security.middleware import BodySizeLimitMiddleware, SecurityHeadersMiddleware
+from src.security.middleware import BodySizeLimitMiddleware, PreAuthGateMiddleware, SecurityHeadersMiddleware
 from src.security.rate_limit import RateLimiter
-from src.storage.api_keys import APIKeyStore, KeyPrincipal
+from src.storage.api_keys import APIKeyStore, KeyPrincipal, is_well_formed
 from src.storage.database import InspectionRepository
 from src.storage.image_store import ImageStore
 from src.utils.config import AppConfig
@@ -49,6 +50,10 @@ logger = logging.getLogger("api")
 
 _MULTIPART_OVERHEAD = 64 * 1024
 READ_RATE_LIMIT_PER_MINUTE = 600
+# Swagger UI (development only) loads its JS/CSS from jsDelivr and starts with an inline script.
+_DOCS_CSP = (b"default-src 'none'; script-src https://cdn.jsdelivr.net 'unsafe-inline'; "
+             b"style-src https://cdn.jsdelivr.net; img-src https://fastapi.tiangolo.com data:; "
+             b"connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
 def build_app(
@@ -85,6 +90,12 @@ def build_app(
         openapi_url="/openapi.json" if docs_enabled else None,
     )
 
+    api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+    auth_failures = RateLimiter(api_cfg.auth_failures_per_minute)
+    inference_limiter = RateLimiter(api_cfg.rate_limit_per_minute)
+    read_limiter = RateLimiter(READ_RATE_LIMIT_PER_MINUTE)
+    inference_slots = asyncio.Semaphore(api_cfg.max_concurrent_inferences)
+
     # Middleware: the last added is the outermost.
     if api_cfg.cors_origins:
         app.add_middleware(
@@ -94,15 +105,11 @@ def build_app(
             allow_methods=["GET", "POST"],
             allow_headers=["X-API-Key", "Content-Type"],
         )
-    app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_upload + _MULTIPART_OVERHEAD)
+    app.add_middleware(PreAuthGateMiddleware, failures=auth_failures, is_well_formed=is_well_formed)
+    app.add_middleware(BodySizeLimitMiddleware, max_bytes=max_upload + _MULTIPART_OVERHEAD)  # bounds the gate's drain
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=api_cfg.allowed_hosts)
-    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=api_cfg.enable_hsts)
-
-    api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
-    auth_failures = RateLimiter(api_cfg.auth_failures_per_minute)
-    inference_limiter = RateLimiter(api_cfg.rate_limit_per_minute)
-    read_limiter = RateLimiter(READ_RATE_LIMIT_PER_MINUTE)
-    inference_slots = asyncio.Semaphore(api_cfg.max_concurrent_inferences)
+    app.add_middleware(SecurityHeadersMiddleware, enable_hsts=api_cfg.enable_hsts,
+                       csp_overrides={"/docs": _DOCS_CSP} if docs_enabled else None)
 
     def _authenticate(request: Request, presented: str | None, scope: str) -> KeyPrincipal:
         # Note: behind a reverse proxy this is the proxy's address unless uvicorn is started with

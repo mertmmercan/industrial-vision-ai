@@ -49,7 +49,7 @@ def locate_defect(anomaly_map: np.ndarray, threshold: float) -> DefectRegion | N
     return DefectRegion(
         location=grid_location(cx, cy, w, h),
         bbox=(x, y, bw, bh),
-        area_ratio=round(float(mask.sum()) / float(h * w), 5),
+        area_ratio=round(area / float(h * w), 5),  # the reported region only, like bbox
     )
 
 

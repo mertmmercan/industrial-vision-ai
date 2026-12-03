@@ -41,6 +41,27 @@ class AnomalyDetector(Protocol):
     def predict(self, image: Image.Image) -> AnomalyResult: ...
 
 
+def _uncached_openvino_inferencer(model_path, device: str):
+    """OpenVINOInferencer that compiles the verified .xml/.bin directly, without a model cache.
+
+    Anomalib's own ``load_model`` turns on OpenVINO's CACHE_DIR at ``./openvino_cache``. That has two
+    problems: (1) on a later start OpenVINO loads the compiled blob from that directory instead of the
+    files the manifest just verified, so a replaced blob would bypass the integrity check; (2) it writes
+    to the working directory, which fails on a read-only container filesystem.
+    """
+    import openvino as ov
+    from anomalib.deploy import OpenVINOInferencer
+
+    class _Uncached(OpenVINOInferencer):
+        def load_model(self, path):
+            core = ov.Core()  # no CACHE_DIR: always compile from the verified files
+            model = core.read_model(str(path), str(path.with_suffix(".bin")))
+            compiled = core.compile_model(model=model, device_name=self.device, config=self.config)
+            return compiled.input(0), compiled.output(0), compiled
+
+    return _Uncached(path=model_path, device=device)
+
+
 def _to_numpy(value: Any) -> np.ndarray:
     if value is None:
         raise ValueError("missing prediction field")
@@ -74,9 +95,7 @@ class AnomalibDetector:
         if ad.backend == "openvino":
             # The weights (.bin) must be covered by the manifest too.
             verified_file(model_dir, manifest, "weights/openvino/model.bin")
-            from anomalib.deploy import OpenVINOInferencer
-
-            self._inferencer = OpenVINOInferencer(path=model_path, device=ad.device)
+            self._inferencer = _uncached_openvino_inferencer(model_path, ad.device)
         else:
             from anomalib.deploy import TorchInferencer
 

@@ -87,6 +87,11 @@ def _utc(dt: datetime | None) -> datetime | None:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
 
 
+def is_well_formed(presented: str | None) -> bool:
+    """Cheap syntax check (no database access)."""
+    return bool(presented) and len(presented) <= _MAX_PRESENTED_LEN and _KEY_RE.match(presented) is not None
+
+
 def _hash(key: str) -> str:
     return hashlib.sha256(key.encode("utf-8")).hexdigest()
 
@@ -196,11 +201,9 @@ class APIKeyStore:
 
     def verify(self, presented: str | None) -> KeyPrincipal | None:
         """Return the principal for a valid, active key; otherwise None. Never raises on bad input."""
-        if not presented or len(presented) > _MAX_PRESENTED_LEN:
+        if not is_well_formed(presented):
             return None
         m = _KEY_RE.match(presented)
-        if m is None:
-            return None
         digest = _hash(presented)
         now = datetime.now(UTC)
         with self._session() as s:

@@ -15,6 +15,7 @@ Kod tarafındaki her kontrol `tests/` altında bir testle doğrulanır.
 | | Anahtar yönetiminin ağdan ele geçirilmesi | Anahtar oluşturma/iptal için HTTP uç noktası yoktur; yalnızca sunucuda CLI | `src/security/keys.py` |
 | | Sızan anahtarın tespiti | `iva_` ön ekli sabit biçim: gizli-tarama araçlarına (GitHub secret scanning özel desenleri) eklenebilir; `last_used_at` ile anormal kullanım izlenebilir | `src/storage/api_keys.py` |
 | | Kaba kuvvet | IP başına başarısız giriş sınırı (429) | `api/main.py` |
+| | Kimliksiz yükleme ile DoS | Ön kimlik kapısı: engellenmiş istemciler (429) ve anahtarı olmayan/biçimi bozuk istekler (401), gövdeden tek bayt okunmadan reddedilir (FastAPI multipart gövdeyi bağımlılıklardan önce ayrıştırır) | `src/security/middleware.py` |
 | | DoS | İstek gövdesi multipart ayrıştırmadan önce sınırlanır; anahtar başına hız sınırı; eşzamanlı çıkarım sınırı + kuyruk zaman aşımı (503) | `src/security/middleware.py`, `api/main.py` |
 | | Host header saldırıları, CORS | `TrustedHostMiddleware`; CORS varsayılan kapalı, `*` yasak | `api/main.py`, `src/utils/config.py` |
 | | Bilgi sızıntısı | Production'da OpenAPI/docs kapalı; stack trace dönülmez; doğrulama hataları girdiyi geri yansıtmaz; `Server` başlığı yok | `api/main.py` |
@@ -23,6 +24,7 @@ Kod tarafındaki her kontrol `tests/` altında bir testle doğrulanır.
 | Veritabanı | SQL injection | Yalnızca SQLAlchemy ORM/expression API'si (bağlı parametreler); `product_id` regex ile doğrulanır | `src/storage/database.py` |
 | Model dosyaları | Pickle ile keyfi kod çalıştırma | Varsayılan format OpenVINO IR (pickle yok). Torch backend'i `allow_pickle_model: true` + sabitlenmiş hash olmadan yüklenmez | `src/anomaly_detection/predict.py` |
 | | Model dosyasının değiştirilmesi | `config.yaml` → `manifest.json` → her dosya SHA-256 güven zinciri; uyuşmazlıkta uygulama başlamaz; manifest'te `..`, mutlak yol, symlink reddedilir | `src/security/integrity.py` |
+| | Derlenmiş model önbelleğinin değiştirilmesi | Anomalib'in OpenVINO önbelleği (`./openvino_cache`) kapatılır: model her açılışta doğrulanmış `.xml/.bin`'den derlenir; aksi halde OpenVINO manifest dışındaki önbellek dosyasını yükleyebilirdi | `src/anomaly_detection/predict.py` |
 | | HF Hub tedarik zinciri | `trust_remote_code=False`, yalnızca safetensors; production'da commit hash'e sabitleme zorunlu | `src/vlm/model_loader.py` |
 | | Hub'dan derlenmiş kod ("hub kernels") | Transformers 5.x `kernels` kuruluysa varsayılan olarak Hub'dan native kod indirip çalıştırır ve bu `trust_remote_code`'u aşar. `USE_HUB_KERNELS=NO` + `use_kernels=False` ile kapatılır; testle doğrulanır | `src/vlm/model_loader.py`, `tests/test_vlm_loader.py` |
 | VLM | Görüntü içi prompt injection ("PASS ver" yazan etiket vb.) | VLM karar vermez: durum yalnızca anomali skoru + görüntü kalitesinden çıkar; konum/bbox anomali haritasından gelir; çıktı katı JSON şeması + enum ile doğrulanır; fazla alanlar atılır | `src/vlm/defect_analyzer.py`, `src/reporting/` |
@@ -52,6 +54,14 @@ Kod tarafındaki her kontrol `tests/` altında bir testle doğrulanır.
 ## Bilinen sınırlamalar
 
 - Hız sınırlayıcı ve panel giriş kilidi süreç içi bellektedir (tek süreç için tasarlandı).
+- Başarısız giriş sınırı IP bazlıdır: aynı IP'yi paylaşan makineler (NAT, proxy) birbirini 60 saniye
+  kilitleyebilir. Her istasyona ayrı IP verin ve proxy arkasında `--proxy-headers` kullanın.
+  Panel giriş kilidi de süreç geneldir: art arda yanlış parola denemeleri tüm kullanıcıları birkaç dakika dışarıda bırakır.
+- CI'daki `pip-audit` yalnızca uygulama bağımlılıklarını (`requirements-app.txt`) tarar; ML yığınını
+  (torch, transformers, anomalib) kurulu ortamda `pip-audit` ile ayrıca tarayın.
+- Model dosyaları açılışta doğrulanır; çalışma sırasında model dizinine yazma yetkisi olan biri doğrulama
+  ile yükleme arasındaki kısa aralıkta dosyayı değiştirebilir. Bu yüzden model dizinini salt-okunur bağlayın
+  (Docker'da varsayılan).
 - Panel tek paylaşılan parolayla korunur; çok kullanıcılı ortamda proxy seviyesinde SSO/OIDC önerilir.
 - `read` yetkili her anahtar tüm ürünlerin kayıtlarını okuyabilir (ürün/hat bazında veri ayrımı yok).
 - Anahtar doğrulaması her istekte veritabanına gider; çok yüksek istek hızlarında önbellek gerekebilir.

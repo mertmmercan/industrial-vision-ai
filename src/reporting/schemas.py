@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PRODUCT_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 MAX_DESCRIPTION_CHARS = 400
+MAX_DESCRIPTION_SENTENCES = 2   # the prompt asks for at most two; small models tend to repeat themselves
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 
 
 class InspectionStatus(StrEnum):
@@ -62,6 +64,21 @@ def sanitize_text(value: object, max_chars: int = MAX_DESCRIPTION_CHARS) -> str:
     return text
 
 
+def limit_sentences(text: str, max_sentences: int = MAX_DESCRIPTION_SENTENCES) -> str:
+    """Drop repeated sentences and keep at most ``max_sentences``."""
+    kept: list[str] = []
+    seen: set[str] = set()
+    for sentence in _SENTENCE_SPLIT.split(text):
+        key = sentence.casefold().strip(" .!?")
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        kept.append(sentence)
+        if len(kept) == max_sentences:
+            break
+    return " ".join(kept)
+
+
 class VLMDefectAnalysis(BaseModel):
     """What we accept from the VLM. Anything else in its output is ignored."""
 
@@ -88,7 +105,7 @@ class VLMDefectAnalysis(BaseModel):
     def _clean(cls, v: object) -> str:
         if not isinstance(v, str):
             raise ValueError("description must be a string")
-        return sanitize_text(v)
+        return limit_sentences(sanitize_text(v))
 
 
 class DefectInfo(BaseModel):

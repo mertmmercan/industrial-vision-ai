@@ -37,4 +37,7 @@ class ImageStore:
 
     def get(self, inspection_id: uuid.UUID, kind: ImageKind) -> Path | None:
         path = self.path_for(inspection_id, kind)
-        return path if path.is_file() and not path.is_symlink() else None
+        # path_for() returns a resolved path, so check the link itself on the unresolved name.
+        if (self.root / path.name).is_symlink():
+            return None
+        return path if path.is_file() else None
