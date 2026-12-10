@@ -15,5 +15,5 @@ opencv-python-headless>=4.11,<5
 sqlalchemy>=2.0.36,<2.2
 psycopg[binary]>=3.3.9,<4
 httpx>=0.28,<1
-streamlit>=1.50,<2
+streamlit>=1.68.0,<2
 pandas>=2.2,<4
